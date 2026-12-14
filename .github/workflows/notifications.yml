@@ -2,7 +2,11 @@ name: Ponochka Notifications
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 21,5,9,13,17 * * *'
+    - cron: '0 21 * * *'
+    - cron: '0 5 * * *'
+    - cron: '0 9 * * *'
+    - cron: '0 13 * * *'
+    - cron: '0 17 * * *'
 jobs:
   notify:
     runs-on: ubuntu-latest
@@ -19,17 +23,24 @@ jobs:
           node <<'JS'
           const webpush = require('web-push');
           webpush.setVapidDetails('https://evdokimwork.github.io/ponochka_diary/',process.env.VAPID_PUBLIC_KEY.trim(),process.env.VAPID_PRIVATE_KEY.trim());
-          const now = new Date(Date.now()+3*3600000);
-          const date = now.toISOString().slice(0,10);
-          const hour = now.getUTCHours();
-          const slots = [0,8,12,16,20];
-          const time = slots.filter(h=>h<=hour).pop();
-          const stamp = date+'T'+String(time).padStart(2,'0')+':00';
-          let parts = ['Кормление'];
-          if ([0,8,16].includes(time)) parts.push('Кеппра 0,2 мл','Дюфалак 0,5 мл');
-          if (time === 0) parts.push('Обработка дёсен после кормления');
-          if ([8,20].includes(time) && stamp >= '2026-12-13T20:00' && stamp <= '2026-12-27T08:00') parts.push('Кладакса '+(stamp >= '2026-12-14T20:00'?'⅓':'¼')+' таблетки','Омепразол ⅛ капсулы');
-          if(process.env.EVENT==='schedule' && (hour!==time || now.getUTCMinutes()>30)) {console.log('Delayed run skipped');process.exit(0);}
-          const body = process.env.EVENT==='workflow_dispatch'?'Уведомления работают! 💗':String(time).padStart(2,'0')+':00 — '+parts.join('; ');
+          let body = 'Уведомления работают! 💗';
+          if (process.env.EVENT === 'schedule') {
+            const utcHour = Number(process.env.CRON.split(/\s+/)[1]);
+            if (![21,5,9,13,17].includes(utcHour)) throw new Error('Unknown schedule');
+            const now = new Date();
+            const planned = new Date(now);
+            planned.setUTCHours(utcHour,0,0,0);
+            if (planned > now) planned.setUTCDate(planned.getUTCDate()-1);
+            const delay = (now-planned)/60000;
+            if (delay > 60) { console.log('Delayed run skipped'); process.exit(0); }
+            const moscow = new Date(planned.getTime()+3*3600000);
+            const time = moscow.getUTCHours();
+            const stamp = moscow.toISOString().slice(0,16);
+            let parts = ['Кормление'];
+            if ([0,8,16].includes(time)) parts.push('Кеппра 0,2 мл','Дюфалак 0,5 мл');
+            if (time === 0) parts.push('Обработка дёсен после кормления');
+            if ([8,20].includes(time) && stamp >= '2026-12-13T20:00' && stamp <= '2026-12-27T08:00') parts.push('Кладакса '+(stamp >= '2026-12-14T20:00'?'⅓':'¼')+' таблетки','Омепразол ⅛ капсулы');
+            body = String(time).padStart(2,'0')+':00 — '+parts.join('; ')+' . Проверь дневник: если уже выполнено, не повторяй.';
+          }
           webpush.sendNotification(JSON.parse(process.env.PUSH_SUBSCRIPTION),JSON.stringify({title:'Поночка 🐾',body})).then(()=>console.log('Push accepted')).catch(e=>{console.error('Push failed',e.statusCode||e.name);process.exitCode=1;});
           JS
