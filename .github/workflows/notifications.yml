@@ -7,8 +7,40 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  send:
     runs-on: ubuntu-latest
     steps:
-      - name: Test notifications setup
-        run: echo "Ponochka notifications ready"
+      - name: Install web push
+        run: npm install web-push@3.6.7
+
+      - name: Send notification
+        env:
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          PUSH_SUBSCRIPTION: ${{ secrets.PUSH_SUBSCRIPTION }}
+        run: |
+          node <<'JS'
+          const webpush = require('web-push');
+          async function send() {
+            webpush.setVapidDetails(
+              'https://evdokimwork.github.io/ponochka_diary/',
+              process.env.VAPID_PUBLIC_KEY.trim(),
+              process.env.VAPID_PRIVATE_KEY.trim()
+            );
+            const subscription = JSON.parse(
+              process.env.PUSH_SUBSCRIPTION
+            );
+            const result = await webpush.sendNotification(
+              subscription,
+              JSON.stringify({
+                title: 'Поночка 🐾',
+                body: 'Уведомления работают! 🩷'
+              })
+            );
+            console.log('HTTP status:', result.statusCode);
+          }
+          send().catch(error => {
+            console.error('Push error:', error.statusCode || error.name);
+            process.exit(1);
+          });
+          JS
