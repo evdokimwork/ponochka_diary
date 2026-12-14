@@ -2,6 +2,12 @@ name: Ponochka Notifications
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 21 * * *'
+    - cron: '0 5 * * *'
+    - cron: '0 9 * * *'
+    - cron: '0 13 * * *'
+    - cron: '0 17 * * *'
 
 permissions:
   contents: read
@@ -18,29 +24,71 @@ jobs:
           VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           PUSH_SUBSCRIPTION: ${{ secrets.PUSH_SUBSCRIPTION }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
           node <<'JS'
           const webpush = require('web-push');
+
           async function send() {
             webpush.setVapidDetails(
               'https://evdokimwork.github.io/ponochka_diary/',
               process.env.VAPID_PUBLIC_KEY.trim(),
               process.env.VAPID_PRIVATE_KEY.trim()
             );
-            const subscription = JSON.parse(
-              process.env.PUSH_SUBSCRIPTION
-            );
+
+            const times = {
+              '0 21 * * *': '00:00',
+              '0 5 * * *': '08:00',
+              '0 9 * * *': '12:00',
+              '0 13 * * *': '16:00',
+              '0 17 * * *': '20:00'
+            };
+
+            const time = times[process.env.SCHEDULE];
+            let title = 'Поночка 🐾';
+            let body = 'Уведомления работают! 🩷';
+
+            if (time) {
+              const date = new Intl.DateTimeFormat(
+                'sv-SE',
+                {timeZone: 'Europe/Moscow'}
+              ).format(new Date());
+
+              const stamp = date + 'T' + time;
+              const items = [];
+
+              if (['00:00','08:00','16:00'].includes(time)) {
+                items.push('Кеппра 0,2 мл');
+                items.push('Дюфалак 0,5 мл');
+              }
+
+              if (['08:00','20:00'].includes(time)) {
+                if (stamp <= '2026-12-22T08:00') {
+                  items.push('Кладакса');
+                }
+                if (stamp <= '2026-12-26T08:00') {
+                  items.push('Омепразол');
+                }
+              }
+
+              items.push('Кормление');
+              title = 'Поночка 🐾 · ' + time + ' МСК';
+              body = items.join(' • ');
+            }
+
             const result = await webpush.sendNotification(
-              subscription,
-              JSON.stringify({
-                title: 'Поночка 🐾',
-                body: 'Уведомления работают! 🩷'
-              })
+              JSON.parse(process.env.PUSH_SUBSCRIPTION),
+              JSON.stringify({title, body})
             );
+
             console.log('HTTP status:', result.statusCode);
           }
+
           send().catch(error => {
-            console.error('Push error:', error.statusCode || error.name);
+            console.error(
+              'Push error:',
+              error.statusCode || error.name
+            );
             process.exit(1);
           });
           JS
