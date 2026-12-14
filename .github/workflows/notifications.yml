@@ -1,0 +1,14 @@
+name: Ponochka Notifications
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test notifications setup
+        run: echo "Ponochka notifications ready"
